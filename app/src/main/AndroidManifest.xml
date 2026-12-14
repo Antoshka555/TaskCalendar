@@ -20,14 +20,10 @@
         </activity>
 
         <activity
-            android:name=".AddTaskActivity"
+            android:name=".AddEditTaskActivity"
             android:exported="false"
-            android:label="@string/add_task_title" />
-
-        <activity
-            android:name=".TaskDetailActivity"
-            android:exported="false"
-            android:label="@string/task_detail_title" />
+            android:label="@string/add_task_title"
+            android:windowSoftInputMode="adjustResize" />
 
     </application>
 

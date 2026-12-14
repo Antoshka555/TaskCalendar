@@ -11,33 +11,55 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
+/**
+ * ViewModel — слой логики экранов.
+ * Activity не знает ни про TaskDao, ни про AppDatabase — только про ViewModel.
+ */
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val tag = "TaskViewModel"
-
 
     private val repository = TaskRepository(
         AppDatabase.getInstance(application).taskDao()
     )
 
+    // ---------- СПИСОК ЗАДАЧ (главный экран) ----------
 
+    /** Flow из Room → LiveData. UI сам получает обновления при любом изменении БД. */
     val tasks: LiveData<List<Task>> = repository.tasks.asLiveData()
 
-
+    // ---------- ФОРМА (создание / редактирование) ----------
 
     private val _selectedTask = MutableLiveData<Task?>()
     val selectedTask: LiveData<Task?> = _selectedTask
 
-
-    private val _closeScreen = MutableLiveData<Boolean>()
-    val closeScreen: LiveData<Boolean> = _closeScreen
-
-
+    /** Сигнал: задача сохранена (создана или обновлена), форму можно закрывать. */
     private val _taskSaved = MutableLiveData<Boolean>()
     val taskSaved: LiveData<Boolean> = _taskSaved
 
+    /** Сигнал: задача удалена из формы редактирования. */
+    private val _taskDeleted = MutableLiveData<Boolean>()
+    val taskDeleted: LiveData<Boolean> = _taskDeleted
 
+    /** Сигнал: задача не найдена (например, уже удалена), экран закрываем. */
+    private val _closeScreen = MutableLiveData<Boolean>()
+    val closeScreen: LiveData<Boolean> = _closeScreen
+
+    /**
+     * Задача, которая сейчас редактируется.
+     * Нужна, чтобы при сохранении через updateTask не потерять её isDone.
+     * Живёт в ViewModel — значит, переживает поворот экрана.
+     */
+    var editingTask: Task? = null
+
+    /**
+     * Флаг: поля формы уже заполнены данными задачи.
+     * Защищает от повторной «перезаписи» полей при повороте экрана,
+     * когда LiveData ещё раз отдаёт последнее значение.
+     */
+    var formPrefilled: Boolean = false
+
+    // ---------- CRUD ----------
 
     fun addTask(task: Task) {
         viewModelScope.launch {
@@ -50,33 +72,38 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     fun updateTask(task: Task) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.updateTask(task) }
-            Log.d(tag, "updateTask: обновлена задача id=${task.id}")
+            Log.d(tag, "updateTask: обновлена задача id=${task.id} title='${task.title}'")
+            editingTask = task
             _selectedTask.value = task
+            _taskSaved.value = true
         }
     }
 
+    /** Удаление задачи (со свайпа в списке). */
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.deleteTask(task) }
-            Log.d(tag, "deleteTask: удалена задача id=${task.id}")
-            _closeScreen.value = true
+            Log.d(tag, "deleteTask: удалена задача id=${task.id} title='${task.title}'")
+            if (editingTask?.id == task.id) editingTask = null
         }
     }
 
-    fun deleteById(id: Long) {
+    /**
+     * Удаление из формы редактирования:
+     * удаляем, чистим состояние и сообщаем экрану, что можно закрываться.
+     */
+    fun deleteEditingTask() {
+        val task = editingTask ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { repository.deleteById(id) }
-            Log.d(tag, "deleteById: удалена задача id=$id")
-            _closeScreen.value = true
+            withContext(Dispatchers.IO) { repository.deleteById(task.id) }
+            Log.d(tag, "deleteEditingTask: удалена задача id=${task.id} title='${task.title}'")
+            editingTask = null
+            formPrefilled = false
+            _taskDeleted.value = true
         }
     }
 
-    /** Переключает статус «выполнено / не выполнено». */
-    fun toggleDone(task: Task) {
-        updateTask(task.copy(isDone = !task.isDone))
-    }
-
-    /** Загружает одну задачу по id для экрана деталей. */
+    /** Загружает задачу по id для заполнения формы в режиме редактирования. */
     fun loadTask(id: Long) {
         viewModelScope.launch {
             val task = withContext(Dispatchers.IO) { repository.getById(id) }
@@ -84,20 +111,16 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             if (task == null) {
                 _closeScreen.value = true
             } else {
+                editingTask = task
                 _selectedTask.value = task
             }
         }
     }
 
-    // ---------- Демонстрация задания 14 (наполнение БД) ----------
+    // ---------- Наполнение БД при первом запуске ----------
 
     private var seedStarted = false
 
-    /**
-     * Наполняет БД стартовыми задачами ОДИН раз.
-     * Флаг seedStarted живёт в ViewModel, а ViewModel переживает
-     * поворот экрана — поэтому при повороте запрос в БД не повторяется.
-     */
     fun seedIfEmptyOnce() {
         if (seedStarted) {
             Log.d(tag, "seedIfEmptyOnce: уже выполнялось, пропускаем")
@@ -142,16 +165,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     repository.addAll(seed)
                     Log.d(tag, "Вставлено ${seed.size} стартовых задач")
                 }
-
-                repository.getAll().forEach { t ->
-                    Log.d(
-                        tag,
-                        "task id=${t.id} title='${t.title}' date=${t.date} ${t.time} done=${t.isDone}"
-                    )
-                }
-
-                val byDate = repository.getByDate("2026-05-02")
-                Log.d(tag, "Задач на 2026-05-02: ${byDate.size}")
             }
         }
     }

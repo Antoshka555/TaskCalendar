@@ -29,7 +29,8 @@ class TaskAdapter(
     override fun onBindViewHolder(holder: TaskViewHolder, position: Int) {
         val task = getItem(position)
         holder.title.text = task.title
-        holder.date.text = "${task.date} • ${task.time}"
+        // В БД дата в ISO — на экран выводим как ДД.ММ.ГГГГ
+        holder.date.text = "${DateFormats.dbToDisplay(task.date)} • ${task.time}"
         holder.description.text = task.description
 
         if (task.isDone) {
