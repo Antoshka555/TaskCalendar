@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Календарь: тёмная тема -->
+    <color name="day_text">#E6E6E6</color>
+    <color name="day_selected_text">#FFFFFF</color>
+    <color name="day_today_text">#7FB2FF</color>
+    <color name="day_selected_bg">#2D6CDF</color>
+    <color name="day_dot">#FFB74D</color>
+</resources>

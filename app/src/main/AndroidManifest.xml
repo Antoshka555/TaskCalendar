@@ -9,16 +9,24 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TaskCalendar">
 
+        <!-- Календарь — главный экран (launcher) -->
         <activity
-            android:name=".MainActivity"
+            android:name=".CalendarActivity"
             android:exported="true"
-            android:label="@string/screen_title">
+            android:label="@string/calendar_title">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
+        <!-- Список всех задач, открывается из меню календаря -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:label="@string/screen_title" />
+
+        <!-- Форма создания / редактирования -->
         <activity
             android:name=".AddEditTaskActivity"
             android:exported="false"

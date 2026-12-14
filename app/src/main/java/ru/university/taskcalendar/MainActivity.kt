@@ -12,10 +12,13 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 
+/**
+ * Экран «Все задачи». Открывается из календаря через меню.
+ * Показывает список всех задач, поддерживает свайп-удаление и создание/редактирование.
+ */
 class MainActivity : AppCompatActivity() {
 
     private val tag = "MainActivityLifecycle"
-
     private val viewModel: TaskViewModel by viewModels()
     private lateinit var adapter: TaskAdapter
 
@@ -24,13 +27,14 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         Log.d(tag, "onCreate: Activity создана")
 
+        // Экран открывается из календаря — показываем стрелку «назад»
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        supportActionBar?.title = getString(R.string.all_tasks_title)
+
         val recyclerView: RecyclerView = findViewById(R.id.taskRecyclerView)
         recyclerView.layoutManager = LinearLayoutManager(this)
 
-        adapter = TaskAdapter { task ->
-            // Задание 24: клик по карточке открывает ту же форму в режиме редактирования
-            openForm(task.id)
-        }
+        adapter = TaskAdapter { task -> openForm(task.id) }
         recyclerView.adapter = adapter
 
         viewModel.tasks.observe(this) { tasks ->
@@ -38,19 +42,14 @@ class MainActivity : AppCompatActivity() {
             adapter.submitList(tasks)
         }
 
-        // Задание 25: свайп влево/вправо — удаление с подтверждением
         attachSwipeToDelete(recyclerView)
-
         viewModel.seedIfEmptyOnce()
 
         val fab: FloatingActionButton = findViewById(R.id.addTaskFab)
-        fab.setOnClickListener {
-            // Задание 23: FAB открывает форму в режиме создания
-            openForm(null)
-        }
+        fab.setOnClickListener { openForm(null) }
     }
 
-    /** taskId == null → создание новой; taskId != null → редактирование существующей. */
+    /** taskId == null → создание новой; taskId != null → редактирование. */
     private fun openForm(taskId: Long?) {
         val intent = Intent(this, AddEditTaskActivity::class.java)
         if (taskId != null) {
@@ -68,7 +67,7 @@ class MainActivity : AppCompatActivity() {
                 recyclerView: RecyclerView,
                 viewHolder: RecyclerView.ViewHolder,
                 target: RecyclerView.ViewHolder
-            ): Boolean = false   // перемещение элементов не нужно — только свайп
+            ): Boolean = false
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val position = viewHolder.bindingAdapterPosition
@@ -90,14 +89,17 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.task_deleted, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.cancel) { _, _ ->
-                // отмена — возвращаем карточку на место
                 adapter.notifyItemChanged(position)
             }
             .setOnCancelListener {
-                // закрытие диалога тапом снаружи / кнопкой «назад»
                 adapter.notifyItemChanged(position)
             }
             .show()
+    }
+
+    override fun onSupportNavigateUp(): Boolean {
+        finish()
+        return true
     }
 
     override fun onStart() {

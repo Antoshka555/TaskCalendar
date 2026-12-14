@@ -19,17 +19,18 @@ import java.time.LocalTime
 /**
  * Задания 20–24.
  *
- * Один экран работает в двух режимах:
- *  - EXTRA_TASK_ID нет  → создание новой задачи (addTask)
- *  - EXTRA_TASK_ID есть → редактирование существующей (updateTask + удаление)
+ * Один экран в двух режимах:
+ *  - EXTRA_TASK_ID нет  → создание (addTask)
+ *  - EXTRA_TASK_ID есть → редактирование (updateTask + удаление)
  *
- * Дата на экране отображается как ДД.ММ.ГГГГ,
- * а в базу сохраняется как ГГГГ-ММ-ДД (для корректной сортировки).
+ * Задание 30: при создании дата может прийти из календаря
+ * через EXTRA_TASK_DATE (ISO "yyyy-MM-dd").
  */
 class AddEditTaskActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TASK_ID = "extra_task_id"
+        const val EXTRA_TASK_DATE = "extra_task_date"
         private const val NO_ID = -1L
     }
 
@@ -53,6 +54,7 @@ class AddEditTaskActivity : AppCompatActivity() {
         setContentView(R.layout.activity_add_edit_task)
 
         taskId = intent.getLongExtra(EXTRA_TASK_ID, NO_ID)
+        val presetDateIso = intent.getStringExtra(EXTRA_TASK_DATE)
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(
@@ -69,26 +71,25 @@ class AddEditTaskActivity : AppCompatActivity() {
         val saveButton = findViewById<Button>(R.id.saveButton)
         deleteButton = findViewById(R.id.deleteButton)
 
-        // Кнопка удаления есть только в режиме редактирования.
-        // Для новой задачи удалять нечего.
         deleteButton.visibility = if (isEditMode) View.VISIBLE else View.GONE
         deleteButton.setOnClickListener { confirmDelete() }
 
-        // Новая задача: подставляем сегодняшнюю дату (в формате экрана) и текущее время.
-        // savedInstanceState != null → поворот экрана, значения уже восстановлены системой.
+        // Новая задача: дата — из календаря (если передана), иначе сегодня;
+        // время — текущее. savedInstanceState != null → поворот экрана,
+        // поля уже восстановлены системой.
         if (!isEditMode && savedInstanceState == null) {
-            dateEdit.setText(DateFormats.toDisplayDate(LocalDate.now()))
+            val dateToShow = presetDateIso?.let { DateFormats.dbToDisplay(it) }
+                ?: DateFormats.toDisplayDate(LocalDate.now())
+            dateEdit.setText(dateToShow)
             timeEdit.setText(DateFormats.formatTime(LocalTime.now()))
+            Log.d(tag, "presetDateIso=$presetDateIso → date=$dateToShow")
         }
 
-        // Ошибка под заголовком исчезает при вводе
         titleEdit.doAfterTextChanged { titleLayout.error = null }
 
-        // Задание 21: диалоги выбора
         dateEdit.setOnClickListener { showDatePicker() }
         timeEdit.setOnClickListener { showTimePicker() }
 
-        // Задание 24: редактирование — грузим задачу и заполняем поля
         if (isEditMode) {
             viewModel.loadTask(taskId)
             viewModel.selectedTask.observe(this) { task ->
@@ -99,7 +100,6 @@ class AddEditTaskActivity : AppCompatActivity() {
             }
         }
 
-        // Задание 23: закрываем экран только после реального сохранения в БД
         viewModel.taskSaved.observe(this) { saved ->
             if (saved == true) {
                 Toast.makeText(this, R.string.task_saved, Toast.LENGTH_SHORT).show()
@@ -107,7 +107,6 @@ class AddEditTaskActivity : AppCompatActivity() {
             }
         }
 
-        // Удаление из формы редактирования
         viewModel.taskDeleted.observe(this) { deleted ->
             if (deleted == true) {
                 Toast.makeText(this, R.string.task_deleted, Toast.LENGTH_SHORT).show()
@@ -125,8 +124,6 @@ class AddEditTaskActivity : AppCompatActivity() {
         saveButton.setOnClickListener { saveTask() }
     }
 
-    // ---------- Удаление из формы ----------
-
     private fun confirmDelete() {
         val task = viewModel.editingTask ?: return
         MaterialAlertDialogBuilder(this)
@@ -139,18 +136,13 @@ class AddEditTaskActivity : AppCompatActivity() {
             .show()
     }
 
-    // ---------- Заполнение полей в режиме редактирования ----------
-
     private fun prefill(task: Task) {
         titleEdit.setText(task.title)
         descriptionEdit.setText(task.description)
-        // Дата из БД (ГГГГ-ММ-ДД) → на экран в формате ДД.ММ.ГГГГ
         dateEdit.setText(DateFormats.dbToDisplay(task.date))
         timeEdit.setText(task.time)
         Log.d(tag, "prefill: поля заполнены, id=${task.id}, date=${task.date}")
     }
-
-    // ---------- Диалоги выбора даты и времени ----------
 
     private fun showDatePicker() {
         val current = DateFormats.parseDisplayDate(dateEdit.text?.toString())
@@ -164,7 +156,7 @@ class AddEditTaskActivity : AppCompatActivity() {
                 dateLayout.error = null
             },
             current.year,
-            current.monthValue - 1,   // месяцы в DatePickerDialog с нуля
+            current.monthValue - 1,
             current.dayOfMonth
         ).show()
     }
@@ -181,11 +173,9 @@ class AddEditTaskActivity : AppCompatActivity() {
             },
             current.hour,
             current.minute,
-            true                      // 24-часовой формат
+            true
         ).show()
     }
-
-    // ---------- Валидация и сохранение ----------
 
     private fun saveTask() {
         val title = titleEdit.text?.toString()?.trim().orEmpty()
@@ -201,8 +191,7 @@ class AddEditTaskActivity : AppCompatActivity() {
         }
         titleLayout.error = null
 
-        val displayDate = dateEdit.text?.toString()?.trim().orEmpty()
-        val parsedDate = DateFormats.parseDisplayDate(displayDate)
+        val parsedDate = DateFormats.parseDisplayDate(dateEdit.text?.toString())
         if (parsedDate == null) {
             dateLayout.error = getString(R.string.error_invalid_date)
             return

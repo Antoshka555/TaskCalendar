@@ -2,10 +2,12 @@ package ru.university.taskcalendar
 
 import kotlinx.coroutines.flow.Flow
 
-
+/**
+ * Единственное место, где приложение общается с TaskDao.
+ */
 class TaskRepository(private val taskDao: TaskDao) {
 
-
+    /** «Живой» список всех задач. */
     val tasks: Flow<List<Task>> = taskDao.observeAll()
 
     // --- CREATE ---
@@ -26,5 +28,14 @@ class TaskRepository(private val taskDao: TaskDao) {
 
     suspend fun getById(id: Long): Task? = taskDao.getById(id)
 
+    // --- READ для календаря (этап 6) ---
     suspend fun getByDate(date: String): List<Task> = taskDao.getByDate(date)
+
+    fun observeByDate(date: String): Flow<List<Task>> = taskDao.observeByDate(date)
+
+    suspend fun getDatesWithTasks(startDate: String, endDate: String): List<String> =
+        taskDao.getDatesWithTasks(startDate, endDate)
+
+    fun observeDatesWithTasks(startDate: String, endDate: String): Flow<List<String>> =
+        taskDao.observeDatesWithTasks(startDate, endDate)
 }

@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Календарь задач</string>
     <string name="screen_title">Мои задачи</string>
+    <string name="all_tasks_title">Все задачи</string>
+    <string name="calendar_title">Календарь</string>
     <string name="add_task_title">Добавить задачу</string>
     <string name="edit_task_title">Редактировать задачу</string>
     <string name="add_task_hint">Здесь позже появится форма добавления задачи</string>
@@ -48,4 +50,21 @@
     <string name="delete_task_message">Задачу «%1$s» нельзя будет восстановить.</string>
     <string name="cancel">Отмена</string>
     <string name="task_deleted">Задача удалена</string>
+
+    <!-- Календарь (этап 6) -->
+    <string name="month_prev">‹</string>
+    <string name="month_next">›</string>
+    <string name="menu_prev_month">Предыдущий месяц</string>
+    <string name="menu_next_month">Следующий месяц</string>
+    <string name="weekday_mon">Пн</string>
+    <string name="weekday_tue">Вт</string>
+    <string name="weekday_wed">Ср</string>
+    <string name="weekday_thu">Чт</string>
+    <string name="weekday_fri">Пт</string>
+    <string name="weekday_sat">Сб</string>
+    <string name="weekday_sun">Вс</string>
+    <string name="selected_date_label">Задачи на %1$s</string>
+    <string name="no_tasks_for_day">На этот день задач нет</string>
+    <string name="menu_today">Сегодня</string>
+    <string name="menu_all_tasks">Все задачи</string>
 </resources>

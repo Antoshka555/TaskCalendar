@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * ViewModel — слой логики экранов.
@@ -23,12 +25,12 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         AppDatabase.getInstance(application).taskDao()
     )
 
-    // ---------- СПИСОК ЗАДАЧ (главный экран) ----------
+    // ================= СПИСОК ВСЕХ ЗАДАЧ (экран «Все задачи») =================
 
     /** Flow из Room → LiveData. UI сам получает обновления при любом изменении БД. */
     val tasks: LiveData<List<Task>> = repository.tasks.asLiveData()
 
-    // ---------- ФОРМА (создание / редактирование) ----------
+    // ================= ФОРМА (создание / редактирование) =================
 
     private val _selectedTask = MutableLiveData<Task?>()
     val selectedTask: LiveData<Task?> = _selectedTask
@@ -45,21 +47,50 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val _closeScreen = MutableLiveData<Boolean>()
     val closeScreen: LiveData<Boolean> = _closeScreen
 
-    /**
-     * Задача, которая сейчас редактируется.
-     * Нужна, чтобы при сохранении через updateTask не потерять её isDone.
-     * Живёт в ViewModel — значит, переживает поворот экрана.
-     */
+    /** Задача, которая сейчас редактируется (нужна для сохранения isDone). */
     var editingTask: Task? = null
 
-    /**
-     * Флаг: поля формы уже заполнены данными задачи.
-     * Защищает от повторной «перезаписи» полей при повороте экрана,
-     * когда LiveData ещё раз отдаёт последнее значение.
-     */
+    /** Флаг: поля формы уже заполнены данными задачи (защита от повторного prefill). */
     var formPrefilled: Boolean = false
 
-    // ---------- CRUD ----------
+    // ================= КАЛЕНДАРЬ (этап 6) =================
+
+    /** Отображаемый месяц (первое число месяца — YearMonth). */
+    private val _displayedMonth = MutableLiveData(YearMonth.now())
+    val displayedMonth: LiveData<YearMonth> = _displayedMonth
+
+    /** Выбранный день в ISO "yyyy-MM-dd". */
+    private val _selectedDate = MutableLiveData(DateFormats.toDbDate(LocalDate.now()))
+    val selectedDate: LiveData<String> = _selectedDate
+
+    /** ISO-даты месяца, в которых есть задачи (для точек под числами). */
+    private val _datesWithTasks = MutableLiveData<Set<String>>(emptySet())
+    val datesWithTasks: LiveData<Set<String>> = _datesWithTasks
+
+    /** Ячейки календаря (7 столбцов) для RecyclerView. */
+    private val _calendarCells = MutableLiveData<List<CalendarDay>>(emptyList())
+    val calendarCells: LiveData<List<CalendarDay>> = _calendarCells
+
+    /** Задачи выбранного дня. */
+    private val _tasksForDay = MutableLiveData<List<Task>>(emptyList())
+    val tasksForDay: LiveData<List<Task>> = _tasksForDay
+
+    private var calendarStarted = false
+
+    init {
+        // Любое изменение таблицы tasks (insert/update/delete) → пересчёт календаря.
+        // Flow из Room эмитит сразу при подписке и при каждом изменении таблицы.
+        viewModelScope.launch {
+            repository.tasks.collect { all ->
+                if (calendarStarted) {
+                    Log.d(tag, "collect: БД изменилась (${all.size} задач) → пересчёт календаря")
+                    refreshCalendarInternal()
+                }
+            }
+        }
+    }
+
+    // ================= CRUD =================
 
     fun addTask(task: Task) {
         viewModelScope.launch {
@@ -79,7 +110,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Удаление задачи (со свайпа в списке). */
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.deleteTask(task) }
@@ -88,10 +118,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Удаление из формы редактирования:
-     * удаляем, чистим состояние и сообщаем экрану, что можно закрываться.
-     */
     fun deleteEditingTask() {
         val task = editingTask ?: return
         viewModelScope.launch {
@@ -103,7 +129,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Загружает задачу по id для заполнения формы в режиме редактирования. */
     fun loadTask(id: Long) {
         viewModelScope.launch {
             val task = withContext(Dispatchers.IO) { repository.getById(id) }
@@ -117,7 +142,126 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---------- Наполнение БД при первом запуске ----------
+    // ================= Задание 29: методы для календаря =================
+
+    /** Задачи конкретного дня. date — ISO "yyyy-MM-dd". */
+    suspend fun getTasksByDate(date: String): List<Task> =
+        withContext(Dispatchers.IO) { repository.getByDate(date) }
+
+    /** ISO-даты в диапазоне [startDate; endDate], в которых есть задачи. */
+    suspend fun getDatesWithTasks(startDate: String, endDate: String): List<String> =
+        withContext(Dispatchers.IO) { repository.getDatesWithTasks(startDate, endDate) }
+
+    // ================= Управление календарём =================
+
+    /** Вызывается один раз из CalendarActivity при первом создании экрана. */
+    fun startCalendar() {
+        if (calendarStarted) return
+        calendarStarted = true
+        refreshCalendar()
+    }
+
+    fun refreshCalendar() {
+        viewModelScope.launch { refreshCalendarInternal() }
+    }
+
+    fun selectDate(isoDate: String) {
+        if (_selectedDate.value == isoDate) return
+        _selectedDate.value = isoDate
+        refreshCalendar()
+    }
+
+    fun showPreviousMonth() = shiftMonth(-1)
+
+    fun showNextMonth() = shiftMonth(1)
+
+    fun goToToday() {
+        val today = LocalDate.now()
+        _displayedMonth.value = YearMonth.from(today)
+        _selectedDate.value = DateFormats.toDbDate(today)
+        refreshCalendar()
+    }
+
+    private fun shiftMonth(delta: Long) {
+        val currentMonth = _displayedMonth.value ?: YearMonth.now()
+        val newMonth = currentMonth.plusMonths(delta)
+        _displayedMonth.value = newMonth
+
+        // Если выбранный день не попадает в новый месяц — выбираем
+        // сегодня (если это текущий месяц) или первое число месяца.
+        val selected = _selectedDate.value?.let { DateFormats.parseDbDate(it) }
+        if (selected == null || YearMonth.from(selected) != newMonth) {
+            val newDate =
+                if (newMonth == YearMonth.now()) LocalDate.now() else newMonth.atDay(1)
+            _selectedDate.value = DateFormats.toDbDate(newDate)
+        }
+        refreshCalendar()
+    }
+
+    /**
+     * Пересчитывает всё календарное состояние:
+     *  - даты месяца с задачами (getDatesWithTasks)
+     *  - задачи выбранного дня (getTasksByDate)
+     *  - ячейки сетки (buildCalendarCells)
+     */
+    private suspend fun refreshCalendarInternal() {
+        val month = _displayedMonth.value ?: return
+        val date = _selectedDate.value ?: return
+
+        val start = DateFormats.toDbDate(month.atDay(1))
+        val end = DateFormats.toDbDate(month.atEndOfMonth())
+
+        val dates = getDatesWithTasks(start, end).toSet()
+        val dayTasks = getTasksByDate(date)
+
+        _datesWithTasks.value = dates
+        _tasksForDay.value = dayTasks
+        buildCalendarCells()
+
+        Log.d(
+            tag,
+            "refreshCalendar: month=$month, date=$date, marked=${dates.size}, dayTasks=${dayTasks.size}"
+        )
+    }
+
+    /** Строит 7-столбцовую сетку: пустые ячейки + дни месяца. */
+    private fun buildCalendarCells() {
+        val month = _displayedMonth.value ?: return
+        val selected = _selectedDate.value
+        val marked = _datesWithTasks.value ?: emptySet()
+        val todayIso = DateFormats.toDbDate(LocalDate.now())
+
+        // Понедельник — первый столбец. dayOfWeek.value: Пн=1 ... Вс=7.
+        val leading = month.atDay(1).dayOfWeek.value - 1
+        val daysInMonth = month.lengthOfMonth()
+        val totalCells = ((leading + daysInMonth + 6) / 7) * 7
+
+        val cells = ArrayList<CalendarDay>(totalCells)
+        for (i in 0 until totalCells) {
+            val dayNumber = i - leading + 1
+            if (dayNumber in 1..daysInMonth) {
+                val iso = DateFormats.toDbDate(month.atDay(dayNumber))
+                cells += CalendarDay(
+                    date = iso,
+                    dayOfMonth = dayNumber,
+                    isToday = iso == todayIso,
+                    isSelected = iso == selected,
+                    hasTasks = iso in marked
+                )
+            } else {
+                cells += CalendarDay(
+                    date = null,
+                    dayOfMonth = null,
+                    isToday = false,
+                    isSelected = false,
+                    hasTasks = false
+                )
+            }
+        }
+        _calendarCells.value = cells
+    }
+
+    // ================= Наполнение БД при первом запуске =================
 
     private var seedStarted = false
 
