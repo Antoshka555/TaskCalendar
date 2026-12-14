@@ -16,7 +16,6 @@
     <string name="task_not_done">Не выполнено</string>
     <string name="back">Назад</string>
 
-    <!-- Тестовые задачи для наполнения БД при первом запуске -->
     <string name="task_1_title">Купить продукты</string>
     <string name="task_1_desc">Молоко, хлеб, яйца</string>
     <string name="task_2_title">Сделать зарядку</string>
@@ -28,7 +27,6 @@
     <string name="task_5_title">Записаться к врачу</string>
     <string name="task_5_desc">Терапевт, до пятницы</string>
 
-    <!-- Форма -->
     <string name="hint_title">Название</string>
     <string name="hint_description">Описание</string>
     <string name="hint_date">Дата (ДД.ММ.ГГГГ)</string>
@@ -37,13 +35,11 @@
     <string name="task_saved">Задача сохранена</string>
     <string name="task_not_found">Задача не найдена</string>
 
-    <!-- Ошибки валидации -->
     <string name="error_empty_title">Введите название задачи</string>
     <string name="error_title_too_long">Название не должно превышать 100 символов</string>
     <string name="error_invalid_date">Укажите корректную дату</string>
     <string name="error_invalid_time">Укажите корректное время</string>
 
-    <!-- Удаление -->
     <string name="toggle_done">Изменить статус</string>
     <string name="delete_task">Удалить</string>
     <string name="delete_task_title">Удалить задачу?</string>
@@ -51,7 +47,7 @@
     <string name="cancel">Отмена</string>
     <string name="task_deleted">Задача удалена</string>
 
-    <!-- Календарь (этап 6) -->
+    <!-- Календарь -->
     <string name="month_prev">‹</string>
     <string name="month_next">›</string>
     <string name="menu_prev_month">Предыдущий месяц</string>
@@ -67,4 +63,10 @@
     <string name="no_tasks_for_day">На этот день задач нет</string>
     <string name="menu_today">Сегодня</string>
     <string name="menu_all_tasks">Все задачи</string>
+
+    <!-- Уведомления (этап 7) -->
+    <string name="reminder_channel_name">Напоминания о задачах</string>
+    <string name="reminder_channel_description">Уведомления о задачах в назначенное время</string>
+    <string name="reminder_default_title">Напоминание о задаче</string>
+    <string name="reminder_default_text">Пора выполнять задачу</string>
 </resources>
