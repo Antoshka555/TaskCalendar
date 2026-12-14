@@ -6,4 +6,8 @@
     <color name="day_today_text">#1F6FEB</color>
     <color name="day_selected_bg">#1F6FEB</color>
     <color name="day_dot">#F57C00</color>
+
+    <!-- Статусы задач: светлая тема -->
+    <color name="status_done">#2E7D32</color>
+    <color name="status_not_done">#C62828</color>
 </resources>

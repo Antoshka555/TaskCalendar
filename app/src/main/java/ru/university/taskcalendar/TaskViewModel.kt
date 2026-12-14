@@ -5,9 +5,13 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.asFlow
 import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -21,11 +25,50 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         AppDatabase.getInstance(application).taskDao()
     )
 
-    // ================= СПИСОК ВСЕХ ЗАДАЧ =================
+    // ================= СПИСОК ВСЕХ ЗАДАЧ: ПОИСК + СОРТИРОВКА (этап 8) =================
 
-    val tasks: LiveData<List<Task>> = repository.tasks.asLiveData()
+    /** Текст поиска (фильтрация в реальном времени по SearchView). */
+    private val _searchQuery = MutableLiveData("")
+    val searchQuery: LiveData<String> = _searchQuery
 
-    // ================= ФОРМА =================
+    /**
+     * Итоговый список для экрана «Все задачи».
+     *
+     * Цепочка:
+     *   SettingsManager.sortMode (LiveData)
+     *     → flatMapLatest → repository.observeSorted(mode) → @Query с нужным ORDER BY
+     *     → combine с текстом поиска → фильтрация по названию/описанию
+     *     → asLiveData() → observe() в MainActivity
+     *
+     * Сортировка выполняется на уровне SQL (DAO), поиск — поверх результата.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val filteredTasks: LiveData<List<Task>> =
+        SettingsManager.sortMode.asFlow()
+            .flatMapLatest { mode ->
+                Log.d(tag, "sortMode=$mode → запрос в DAO")
+                repository.observeSorted(mode)
+            }
+            .combine(_searchQuery.asFlow()) { list, query ->
+                filterByQuery(list, query)
+            }
+            .asLiveData()
+
+    fun setSearchQuery(query: String) {
+        if ((_searchQuery.value ?: "") != query) {
+            _searchQuery.value = query
+        }
+    }
+
+    private fun filterByQuery(list: List<Task>, query: String): List<Task> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return list
+        return list.filter {
+            it.title.lowercase().contains(q) || it.description.lowercase().contains(q)
+        }
+    }
+
+    // ================= ФОРМА (создание / редактирование) =================
 
     private val _selectedTask = MutableLiveData<Task?>()
     val selectedTask: LiveData<Task?> = _selectedTask
@@ -60,8 +103,17 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     val tasksForDay: LiveData<List<Task>> = _tasksForDay
 
     private var calendarStarted = false
+    private var currentSort: SortMode = SettingsManager.getSortMode()
 
     init {
+        // Смена сортировки → пересчёт списка задач выбранного дня в календаре
+        viewModelScope.launch {
+            SettingsManager.sortMode.asFlow().collect { sort ->
+                currentSort = sort
+                if (calendarStarted) refreshCalendarInternal()
+            }
+        }
+
         // Любое изменение таблицы tasks → пересчёт календаря
         viewModelScope.launch {
             repository.tasks.collect { all ->
@@ -73,14 +125,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ================= CRUD + напоминания (этап 7) =================
+    // ================= CRUD + напоминания =================
 
     fun addTask(task: Task) {
         viewModelScope.launch {
             val id = withContext(Dispatchers.IO) { repository.addTask(task) }
             Log.d(tag, "addTask: вставлена задача id=$id title='${task.title}'")
 
-            // Задание 33: ставим будильник на дату+время новой задачи
             val saved = task.copy(id = id)
             val scheduled = ReminderScheduler.schedule(getApplication(), saved)
             Log.d(tag, "addTask: напоминание запланировано=$scheduled на ${saved.date} ${saved.time}")
@@ -94,8 +145,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) { repository.updateTask(task) }
             Log.d(tag, "updateTask: обновлена задача id=${task.id} title='${task.title}'")
 
-            // Задание 35: время могло измениться — переставляем напоминание.
-            // schedule() внутри сначала отменяет старый будильник.
             val scheduled = ReminderScheduler.schedule(getApplication(), task)
             Log.d(tag, "updateTask: напоминание переставлено=$scheduled на ${task.date} ${task.time}")
 
@@ -104,11 +153,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             _taskSaved.value = true
         }
     }
-
+    /** Переключение статуса «выполнено / не выполнено» (из карточки в списке). */
+    fun toggleDone(task: Task) {
+        updateTask(task.copy(isDone = !task.isDone))
+    }
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.deleteTask(task) }
-            // Задание 35: задача удалена → будильник не должен сработать
             ReminderScheduler.cancel(getApplication(), task.id)
             Log.d(tag, "deleteTask: удалена задача id=${task.id}, напоминание отменено")
             if (editingTask?.id == task.id) editingTask = null
@@ -119,7 +170,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         val task = editingTask ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.deleteById(task.id) }
-            // Задание 35
             ReminderScheduler.cancel(getApplication(), task.id)
             Log.d(tag, "deleteEditingTask: удалена задача id=${task.id}, напоминание отменено")
             editingTask = null
@@ -198,7 +248,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         val end = DateFormats.toDbDate(month.atEndOfMonth())
 
         val dates = getDatesWithTasks(start, end).toSet()
-        val dayTasks = getTasksByDate(date)
+        // Задачи дня сортируем по выбранному режиму (дата/алфавит/невыполненные)
+        val dayTasks = sortTasks(getTasksByDate(date), currentSort)
 
         _datesWithTasks.value = dates
         _tasksForDay.value = dayTasks
@@ -207,6 +258,15 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         Log.d(
             tag,
             "refreshCalendar: month=$month, date=$date, marked=${dates.size}, dayTasks=${dayTasks.size}"
+        )
+    }
+
+    /** Сортировка списка задач дня в памяти (небольшой объём данных). */
+    private fun sortTasks(list: List<Task>, mode: SortMode): List<Task> = when (mode) {
+        SortMode.DATE -> list.sortedWith(compareBy<Task> { it.date }.thenBy { it.time })
+        SortMode.TITLE -> list.sortedBy { it.title.lowercase() }
+        SortMode.UNFINISHED_FIRST -> list.sortedWith(
+            compareBy<Task> { it.isDone }.thenBy { it.date }.thenBy { it.time }
         )
     }
 
@@ -292,7 +352,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     repository.addAll(seed)
                     Log.d(tag, "Вставлено ${seed.size} стартовых задач")
-                    // Стартовые задачи в прошлом — напоминания для них не ставятся
                 }
             }
         }

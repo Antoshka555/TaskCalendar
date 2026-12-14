@@ -3,9 +3,14 @@ package ru.university.taskcalendar
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SearchView
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -13,33 +18,58 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 
 /**
- * Экран «Все задачи». Открывается из календаря через меню.
- * Показывает список всех задач, поддерживает свайп-удаление и создание/редактирование.
+ * Экран «Все задачи»: поиск (задание 38), сортировка (39),
+ * пустое состояние (40), свайп-удаление, переход к форме.
  */
 class MainActivity : AppCompatActivity() {
 
     private val tag = "MainActivityLifecycle"
     private val viewModel: TaskViewModel by viewModels()
     private lateinit var adapter: TaskAdapter
+    private lateinit var emptyStateLabel: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         Log.d(tag, "onCreate: Activity создана")
 
-        // Экран открывается из календаря — показываем стрелку «назад»
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.all_tasks_title)
+
+        emptyStateLabel = findViewById(R.id.emptyStateLabel)
 
         val recyclerView: RecyclerView = findViewById(R.id.taskRecyclerView)
         recyclerView.layoutManager = LinearLayoutManager(this)
 
-        adapter = TaskAdapter { task -> openForm(task.id) }
+        adapter = TaskAdapter(
+            onClick = { task -> openForm(task.id) },
+            onToggleDone = { task -> viewModel.toggleDone(task) }
+        )
         recyclerView.adapter = adapter
 
-        viewModel.tasks.observe(this) { tasks ->
-            Log.d(tag, "observe: получено ${tasks.size} задач")
+        // Задание 38: поиск по названию в реальном времени
+        val search = findViewById<SearchView>(R.id.searchView)
+        search.queryHint = getString(R.string.search_hint)
+        search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean {
+                viewModel.setSearchQuery(query.orEmpty())
+                search.clearFocus()
+                return true
+            }
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                viewModel.setSearchQuery(newText.orEmpty())
+                return true
+            }
+        })
+        // Восстанавливаем текст поиска после поворота экрана
+        viewModel.searchQuery.value?.let { if (it.isNotEmpty()) search.setQuery(it, false) }
+
+        // Отфильтрованный и отсортированный список + пустое состояние
+        viewModel.filteredTasks.observe(this) { tasks ->
+            Log.d(tag, "observe: показано ${tasks.size} задач")
             adapter.submitList(tasks)
+            updateEmptyState(tasks.isEmpty())
         }
 
         attachSwipeToDelete(recyclerView)
@@ -47,6 +77,21 @@ class MainActivity : AppCompatActivity() {
 
         val fab: FloatingActionButton = findViewById(R.id.addTaskFab)
         fab.setOnClickListener { openForm(null) }
+    }
+
+    /** Задание 40: понятное пустое состояние. */
+    private fun updateEmptyState(isEmpty: Boolean) {
+        if (!isEmpty) {
+            emptyStateLabel.visibility = View.GONE
+            return
+        }
+        val query = viewModel.searchQuery.value.orEmpty().trim()
+        emptyStateLabel.text = if (query.isEmpty()) {
+            getString(R.string.empty_tasks)
+        } else {
+            getString(R.string.empty_search, query)
+        }
+        emptyStateLabel.visibility = View.VISIBLE
     }
 
     /** taskId == null → создание новой; taskId != null → редактирование. */
@@ -95,6 +140,41 @@ class MainActivity : AppCompatActivity() {
                 adapter.notifyItemChanged(position)
             }
             .show()
+    }
+
+    // ================= Меню: сортировка + настройки =================
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_main, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val mode = SettingsManager.getSortMode()
+        menu.findItem(R.id.action_sort_date)?.isChecked = mode == SortMode.DATE
+        menu.findItem(R.id.action_sort_title)?.isChecked = mode == SortMode.TITLE
+        menu.findItem(R.id.action_sort_unfinished)?.isChecked = mode == SortMode.UNFINISHED_FIRST
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_sort_date -> {
+            SettingsManager.setSortMode(SortMode.DATE)
+            true
+        }
+        R.id.action_sort_title -> {
+            SettingsManager.setSortMode(SortMode.TITLE)
+            true
+        }
+        R.id.action_sort_unfinished -> {
+            SettingsManager.setSortMode(SortMode.UNFINISHED_FIRST)
+            true
+        }
+        R.id.action_settings -> {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            true
+        }
+        else -> super.onOptionsItemSelected(item)
     }
 
     override fun onSupportNavigateUp(): Boolean {

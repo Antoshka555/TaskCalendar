@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- В ландшафте ячейки компактнее, чтобы сетка помещалась по высоте -->
+    <dimen name="calendar_cell_height">36dp</dimen>
+    <dimen name="calendar_day_size">26dp</dimen>
+    <dimen name="calendar_day_text_size">13sp</dimen>
+</resources>

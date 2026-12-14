@@ -11,21 +11,12 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.time.LocalDate
 import java.time.LocalTime
 
-/**
- * Задания 20–24.
- *
- * Один экран в двух режимах:
- *  - EXTRA_TASK_ID нет  → создание (addTask)
- *  - EXTRA_TASK_ID есть → редактирование (updateTask + удаление)
- *
- * Задание 30: при создании дата может прийти из календаря
- * через EXTRA_TASK_DATE (ISO "yyyy-MM-dd").
- */
 class AddEditTaskActivity : AppCompatActivity() {
 
     companion object {
@@ -44,6 +35,7 @@ class AddEditTaskActivity : AppCompatActivity() {
     private lateinit var dateEdit: TextInputEditText
     private lateinit var timeLayout: TextInputLayout
     private lateinit var timeEdit: TextInputEditText
+    private lateinit var doneSwitch: MaterialSwitch
     private lateinit var deleteButton: Button
 
     private var taskId: Long = NO_ID
@@ -68,20 +60,20 @@ class AddEditTaskActivity : AppCompatActivity() {
         dateEdit = findViewById(R.id.dateEdit)
         timeLayout = findViewById(R.id.timeLayout)
         timeEdit = findViewById(R.id.timeEdit)
+        doneSwitch = findViewById(R.id.doneSwitch)
         val saveButton = findViewById<Button>(R.id.saveButton)
         deleteButton = findViewById(R.id.deleteButton)
 
         deleteButton.visibility = if (isEditMode) View.VISIBLE else View.GONE
         deleteButton.setOnClickListener { confirmDelete() }
 
-        // Новая задача: дата — из календаря (если передана), иначе сегодня;
-        // время — текущее. savedInstanceState != null → поворот экрана,
-        // поля уже восстановлены системой.
+        // Новая задача: дата из календаря (или сегодня), время текущее, статус — не выполнен.
         if (!isEditMode && savedInstanceState == null) {
             val dateToShow = presetDateIso?.let { DateFormats.dbToDisplay(it) }
                 ?: DateFormats.toDisplayDate(LocalDate.now())
             dateEdit.setText(dateToShow)
             timeEdit.setText(DateFormats.formatTime(LocalTime.now()))
+            doneSwitch.isChecked = false
             Log.d(tag, "presetDateIso=$presetDateIso → date=$dateToShow")
         }
 
@@ -141,7 +133,8 @@ class AddEditTaskActivity : AppCompatActivity() {
         descriptionEdit.setText(task.description)
         dateEdit.setText(DateFormats.dbToDisplay(task.date))
         timeEdit.setText(task.time)
-        Log.d(tag, "prefill: поля заполнены, id=${task.id}, date=${task.date}")
+        doneSwitch.isChecked = task.isDone
+        Log.d(tag, "prefill: id=${task.id}, date=${task.date}, isDone=${task.isDone}")
     }
 
     private fun showDatePicker() {
@@ -207,6 +200,7 @@ class AddEditTaskActivity : AppCompatActivity() {
         timeLayout.error = null
 
         val description = descriptionEdit.text?.toString()?.trim().orEmpty()
+        val isDone = doneSwitch.isChecked
 
         if (isEditMode) {
             val original = viewModel.editingTask
@@ -219,20 +213,22 @@ class AddEditTaskActivity : AppCompatActivity() {
                     title = title,
                     description = description,
                     date = dbDate,
-                    time = time
+                    time = time,
+                    isDone = isDone
                 )
             )
-            Log.d(tag, "saveTask: обновление id=${original.id}, date=$dbDate")
+            Log.d(tag, "saveTask: обновление id=${original.id}, isDone=$isDone")
         } else {
             viewModel.addTask(
                 Task(
                     title = title,
                     description = description,
                     date = dbDate,
-                    time = time
+                    time = time,
+                    isDone = isDone
                 )
             )
-            Log.d(tag, "saveTask: создание новой задачи, date=$dbDate")
+            Log.d(tag, "saveTask: создание новой задачи, isDone=$isDone")
         }
     }
 

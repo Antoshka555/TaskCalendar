@@ -39,27 +39,25 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): Task?
 
-    // ================= ЭТАП 6: выборки для календаря =================
+    // ================= ЭТАП 8: сортировки на уровне SQL (задание 39) =================
 
-    /**
-     * Задание 29: задачи конкретного дня.
-     * date — в формате "yyyy-MM-dd" (ISO), как хранится в таблице.
-     */
+    @Query("SELECT * FROM tasks ORDER BY date ASC, time ASC")
+    fun observeAllSortedByDate(): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks ORDER BY title COLLATE NOCASE ASC, date ASC, time ASC")
+    fun observeAllSortedByTitle(): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks ORDER BY isDone ASC, date ASC, time ASC")
+    fun observeAllUnfinishedFirst(): Flow<List<Task>>
+
+    // ================= ЭТАП 6: выборки для календаря (задание 29) =================
+
     @Query("SELECT * FROM tasks WHERE date = :date ORDER BY time ASC")
     suspend fun getByDate(date: String): List<Task>
 
-    /** «Живой» список задач конкретного дня (запас на будущее). */
     @Query("SELECT * FROM tasks WHERE date = :date ORDER BY time ASC")
     fun observeByDate(date: String): Flow<List<Task>>
 
-    /**
-     * Задание 29: даты месяца, в которых есть хотя бы одна задача.
-     *
-     * BETWEEN корректен, потому что даты хранятся в ISO "yyyy-MM-dd":
-     * строки такого формата сравниваются лексикографически так же,
-     * как даты хронологически ("2026-05-01" < "2026-05-31").
-     * Если бы хранили "01.05.2026", BETWEEN и ORDER BY сломались бы.
-     */
     @Query("SELECT DISTINCT date FROM tasks WHERE date BETWEEN :startDate AND :endDate ORDER BY date ASC")
     suspend fun getDatesWithTasks(startDate: String, endDate: String): List<String>
 

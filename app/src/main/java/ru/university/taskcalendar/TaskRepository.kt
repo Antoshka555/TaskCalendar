@@ -28,7 +28,7 @@ class TaskRepository(private val taskDao: TaskDao) {
 
     suspend fun getById(id: Long): Task? = taskDao.getById(id)
 
-    // --- READ для календаря (этап 6) ---
+    // --- READ для календаря ---
     suspend fun getByDate(date: String): List<Task> = taskDao.getByDate(date)
 
     fun observeByDate(date: String): Flow<List<Task>> = taskDao.observeByDate(date)
@@ -38,4 +38,11 @@ class TaskRepository(private val taskDao: TaskDao) {
 
     fun observeDatesWithTasks(startDate: String, endDate: String): Flow<List<String>> =
         taskDao.observeDatesWithTasks(startDate, endDate)
+
+    // --- Этап 8: выборка с нужной сортировкой (задание 39) ---
+    fun observeSorted(mode: SortMode): Flow<List<Task>> = when (mode) {
+        SortMode.DATE -> taskDao.observeAllSortedByDate()
+        SortMode.TITLE -> taskDao.observeAllSortedByTitle()
+        SortMode.UNFINISHED_FIRST -> taskDao.observeAllUnfinishedFirst()
+    }
 }

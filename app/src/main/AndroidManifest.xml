@@ -1,13 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Задание 34: разрешение на уведомления (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- Задание 33: точные будильники -->
-    <!-- USE_EXACT_ALARM — для приложений-календарей/напоминаний, выдаётся сразу -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <!-- SCHEDULE_EXACT_ALARM — страховка для Android 12; с Android 14 может требовать подтверждения -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
@@ -19,7 +14,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TaskCalendar">
 
-        <!-- Календарь — главный экран -->
         <activity
             android:name=".CalendarActivity"
             android:exported="true"
@@ -30,20 +24,22 @@
             </intent-filter>
         </activity>
 
-        <!-- Список всех задач -->
         <activity
             android:name=".MainActivity"
             android:exported="false"
             android:label="@string/screen_title" />
 
-        <!-- Форма создания / редактирования -->
         <activity
             android:name=".AddEditTaskActivity"
             android:exported="false"
             android:label="@string/add_task_title"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Задание 32: приёмник будильников. exported=false — только свои будильники -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title" />
+
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
